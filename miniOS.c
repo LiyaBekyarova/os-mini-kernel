@@ -10,6 +10,7 @@
 static tcb_t tasks[MAX_TASKS];
 static int task_count = 0;
 static tcb_t *current_task = NULL;
+static tcb_t *last_task = NULL;
 static ucontext_t main_context;
 
 static void scheduler(void)
@@ -17,11 +18,14 @@ static void scheduler(void)
     if (current_task == NULL || task_count == 0) {
         return;
     }
-
     tcb_t *prev_task = current_task;
     prev_task->state = READY;
     current_task = current_task->next;
     current_task->state = RUNNING;
+
+    printf(" [main] ");
+    fflush(stdout);
+
     swapcontext(&(prev_task->context), &(current_task->context));
 }
 
@@ -58,32 +62,32 @@ void *initlibrary(void)
     }
 
     setup_timer();
-    printf("[miniOS] Библиотеката е инициализирана успешно.\n");
+    printf("[mini Kernel] Library initialized successfully.\n");
     return (void *)&main_context;
 }
 
 int create_task(void (*start_routine)(void))
 {
     if (task_count >= MAX_TASKS) {
-        fprintf(stderr, "[miniOS] Грешка: достигнат макс. брой задачи (%d)\n", MAX_TASKS);
+        fprintf(stderr, "[mini Kernel] Error: maximum number of tasks reached (%d)\n", MAX_TASKS);
         return 1;
     }
 
     if (start_routine == NULL) {
-        fprintf(stderr, "[miniOS] Грешка: невалидна функция (NULL)\n");
+        fprintf(stderr, "[mini Kernel] Error: invalid function (NULL)\n");
         return 1;
     }
 
     tcb_t *new_task = &tasks[task_count];
 
     if (getcontext(&(new_task->context)) == -1) {
-        perror("[miniOS] getcontext failed");
+        perror("[mini Kernel] getcontext failed");
         return 1;
     }
 
     new_task->stack = (char *)malloc(STACK_SIZE);
     if (new_task->stack == NULL) {
-        perror("[miniOS] malloc failed");
+        perror("[mini Kernel] malloc failed");
         return 1;
     }
 
@@ -95,27 +99,32 @@ int create_task(void (*start_routine)(void))
     new_task->id = task_count;
     new_task->state = READY;
 
-    if (task_count == 0) {
-        new_task->next = new_task;
-        current_task = new_task;
-    } else {
-        new_task->next = current_task->next;
-        current_task->next = new_task;
-    }
+if (task_count == 0) {
+    new_task->next = new_task;
+    new_task->prev = new_task;
+    current_task = new_task;
+    last_task = new_task;
+} else {
+    new_task->next = current_task;
+    new_task->prev = last_task;
+    last_task->next = new_task;
+    current_task->prev = new_task;
+    last_task = new_task;
+}
 
     task_count++;
-    printf("[miniOS] Задача %d е създадена успешно.\n", new_task->id);
+    printf("[mini Kernel] Task %d created successfully.\n", new_task->id);
     return 0;
 }
 
 void start_scheduler(void)
 {
     if (current_task == NULL || task_count == 0) {
-        fprintf(stderr, "[miniOS] Грешка: няма създадени задачи!\n");
+        fprintf(stderr, "[mini Kernel] Error: no tasks created!\n");
         return;
     }
 
-    printf("[miniOS] Стартиране на диспечера с %d задачи.\n", task_count);
+    printf("[mini Kernel] Starting scheduler with %d tasks.\n", task_count);
     current_task->state = RUNNING;
     swapcontext(&main_context, &(current_task->context));
 }

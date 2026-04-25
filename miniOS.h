@@ -18,6 +18,7 @@ typedef struct tcb {
     int          id;
     task_state_t state;
     struct tcb  *next;
+    struct tcb  *prev;
 } tcb_t;
 
 void *initlibrary(void);
